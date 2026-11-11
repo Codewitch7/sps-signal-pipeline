@@ -1,0 +1,59 @@
+name: SPS signal pipeline
+
+on:
+  schedule:
+    - cron: "0 12 * * *"   # every day at 12:00 UTC
+  workflow_dispatch:        # adds a Run workflow button in the Actions tab
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SF_DISABLE_TELEMETRY: "true"
+      SF_ORG_ALIAS: sps-dev
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      N8N_ALERT_URL: ${{ secrets.N8N_ALERT_URL }}
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+
+      - name: Find and score signals
+        run: python ingest.py
+
+      - name: Install Salesforce CLI
+        if: ${{ !cancelled() }}
+        run: npm install --global @salesforce/cli
+
+      - name: Log in to Salesforce
+        if: ${{ !cancelled() }}
+        env:
+          SFDX_AUTH_URL: ${{ secrets.SFDX_AUTH_URL }}
+        run: echo "$SFDX_AUTH_URL" | sf org login sfdx-url --sfdx-url-stdin --alias sps-dev
+
+      - name: Sync to Salesforce
+        if: ${{ !cancelled() }}
+        run: python sf_sync.py
+
+      - name: Alert n8n if anything failed
+        if: failure()
+        run: |
+          curl -sS -X POST "$N8N_ALERT_URL" -H "Content-Type: application/json" \
+            -d "{\"text\": \":rotating_light: SPS pipeline run failed on GitHub Actions: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\", \"level\": \"error\"}"
