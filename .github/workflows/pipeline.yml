@@ -10,8 +10,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      SF_DISABLE_TELEMETRY: "true"
-      SF_ORG_ALIAS: sps-dev
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
@@ -27,29 +25,16 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
       - name: Install Python packages
         run: pip install -r requirements.txt
 
       - name: Find and score signals
         run: python ingest.py
 
-      - name: Install Salesforce CLI
-        if: ${{ !cancelled() }}
-        run: npm install --global @salesforce/cli
-
-      - name: Log in to Salesforce
+      - name: Sync to Salesforce
         if: ${{ !cancelled() }}
         env:
           SFDX_AUTH_URL: ${{ secrets.SFDX_AUTH_URL }}
-        run: echo "$SFDX_AUTH_URL" | sf org login sfdx-url --sfdx-url-stdin --alias sps-dev
-
-      - name: Sync to Salesforce
-        if: ${{ !cancelled() }}
         run: python sf_sync.py
 
       - name: Alert n8n if anything failed
