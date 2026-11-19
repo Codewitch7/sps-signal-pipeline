@@ -2,7 +2,7 @@ name: SPS signal pipeline
 
 on:
   schedule:
-    - cron: "0 12 * * *"   # every day at 12:00 UTC
+    - cron: "23 11 * * *"  # every day at 11:23 UTC
   workflow_dispatch:        # adds a Run workflow button in the Actions tab
 
 jobs:
@@ -30,6 +30,10 @@ jobs:
 
       - name: Find and score signals
         run: python ingest.py
+
+      - name: Find company websites
+        if: ${{ !cancelled() }}
+        run: python enrich_domains.py
 
       - name: Sync to Salesforce
         if: ${{ !cancelled() }}
